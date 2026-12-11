@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using MirrorChyan.Net.Clients;
@@ -11,6 +12,33 @@ namespace MirrorChyan.Net;
 
 public static class ServiceCollectionExtensions
 {
+    internal static RefitSettings CreateRefitSettings()
+    {
+        var options = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver()
+        };
+        options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
+        var settings = new RefitSettings(new SystemTextJsonContentSerializer(options));
+        settings.ExceptionFactory = async message => message switch
+        {
+            { IsSuccessStatusCode: true } => null,
+            {
+                StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
+                or HttpStatusCode.Forbidden
+            } => null,
+            { RequestMessage: not null } => await ApiException
+                .Create(message.RequestMessage,
+                    message.RequestMessage.Method,
+                    message,
+                    settings)
+                .ConfigureAwait(false),
+            _ => new NotImplementedException()
+        };
+        return settings;
+    }
+
     extension(IServiceCollection services)
     {
         public IServiceCollection AddMirrorChyan(
@@ -19,30 +47,8 @@ public static class ServiceCollectionExtensions
             string currentVersion,
             Uri? baseAddress = null)
         {
-            var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-            options.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase));
             services
-                .AddRefitGeneratedClient<IMirrorChyanClient>(_ =>
-                {
-                    var settings = new RefitSettings(new SystemTextJsonContentSerializer(options));
-                    settings.ExceptionFactory = async message => message switch
-                    {
-                        { IsSuccessStatusCode: true } => null,
-                        {
-                            StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized
-                            or HttpStatusCode.Forbidden
-                        } => null,
-                        { RequestMessage: not null } => await ApiException
-                            .Create(message.RequestMessage,
-                                message.RequestMessage.Method,
-                                message,
-                                settings)
-                            .ConfigureAwait(false),
-                        _ => new NotImplementedException()
-                    };
-
-                    return settings;
-                })
+                .AddRefitGeneratedClient<IMirrorChyanClient>(_ => CreateRefitSettings())
                 .ConfigureHttpClient((sp, client) =>
                 {
                     var o = sp.GetRequiredService<IOptionsMonitor<MirrorChyanOptions>>();

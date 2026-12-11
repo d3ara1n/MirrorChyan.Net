@@ -34,20 +34,18 @@ jobs:
           dotnet-version: ${{ steps.dotnet.outputs.dotnet_version }}
 
       - name: Install GitVersion
-        uses: GitTools/actions/gitversion/setup@v3.2.1
+        uses: GitTools/actions/gitversion/setup@v5
         with:
-          versionSpec: '6.x'
+          versionSpec: '7.x'
 
       - name: Run GitVersion
         id: gitversion
-        uses: GitTools/actions/gitversion/execute@v3.2.1
-        with:
-          useConfigFile: true
+        uses: GitTools/actions/gitversion/execute@v5
 
       - name: Check if version changed
         id: version-check
         run: |
-          semver="${{ steps.gitversion.outputs.SemVer }}"
+          semver="${{ steps.gitversion.outputs.semVer }}"
           if git tag -l "v${semver}" | grep -q .; then
             echo "Version v${semver} already exists, skipping release."
             echo "should_publish=false" >> $GITHUB_OUTPUT
@@ -65,7 +63,7 @@ jobs:
         run: |
           git-cliff \
             --unreleased \
-            --tag "v${{ steps.gitversion.outputs.SemVer }}" \
+            --tag "v${{ steps.gitversion.outputs.semVer }}" \
             -o src/MirrorChyan.Net/RELEASE_NOTES.md
 
       - name: Pack NuGet package
@@ -88,5 +86,5 @@ jobs:
       - name: Tag and push
         if: steps.version-check.outputs.should_publish == 'true'
         run: |
-          git tag "v${{ steps.gitversion.outputs.SemVer }}"
-          git push origin "v${{ steps.gitversion.outputs.SemVer }}"
+          git tag "v${{ steps.gitversion.outputs.semVer }}"
+          git push origin "v${{ steps.gitversion.outputs.semVer }}"

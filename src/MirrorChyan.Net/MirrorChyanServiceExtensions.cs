@@ -15,7 +15,9 @@ public static class MirrorChyanServiceExtensions
                 ? new()
                 : httpClientFactory();
             client.BaseAddress = url;
-            return new MirrorChyanService(Refit.RestService.For<IMirrorChyanClient>(client),
+            return new MirrorChyanService(
+                Refit.RestService.ForGenerated<IMirrorChyanClient>(client,
+                    ServiceCollectionExtensions.CreateRefitSettings()),
                 new OptionsWrapper<MirrorChyanOptions>(options));
         }
     }
